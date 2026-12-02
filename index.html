@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Agent dashboard</title>
+<style>
+body{font:14px system-ui,sans-serif;margin:0;background:#fafafa;color:#222}
+header{padding:10px 16px;background:#222;color:#eee;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+progress{width:200px}
+main{display:grid;grid-template-columns:1fr 420px;gap:12px;padding:12px}
+section{background:#fff;border:1px solid #ddd;border-radius:6px;padding:10px;margin-bottom:12px;overflow:auto}
+h3{margin:0 0 6px;font-size:14px}
+table{border-collapse:collapse;width:100%}
+td,th{border-bottom:1px solid #eee;padding:3px 6px;text-align:left}
+tr.sel{background:#eef}tr[data-id],li[data-run]{cursor:pointer}
+pre{white-space:pre-wrap;word-break:break-word;background:#f3f3f3;padding:6px;max-height:240px;overflow:auto}
+.b{padding:1px 6px;border-radius:8px;color:#fff;font-size:12px}
+.pending{background:#9e9e9e}.running{background:#1e88e5}.blocked_perm{background:#fb8c00}
+.blocked_self{background:#ffb300;color:#000}.done{background:#43a047}.failed{background:#e53935}
+.node{cursor:pointer}
+#err{color:#b00}
+</style></head><body>
+<header><b id="sid">no session</b><span id="state"></span><progress id="prog" value="0" max="1"></progress><span id="count"></span><span id="err"></span></header>
+<main>
+<div>
+  <section><h3>Tasks</h3><table><thead><tr><th>ID</th><th>Title</th><th>Status</th><th>Note</th></tr></thead><tbody id="rows"></tbody></table></section>
+  <section><h3>Graph</h3><div id="graph">(graph unavailable)</div></section>
+  <section><h3>Unplanned runs</h3><ul id="unplanned"></ul></section>
+</div>
+<section id="side"><h3>Details</h3><div id="detail">Select a task.</div></section>
+</main>
+<script type="module">
+const COLORS = {pending:"#9e9e9e",running:"#1e88e5",blocked_perm:"#fb8c00",blocked_self:"#ffb300",done:"#43a047",failed:"#e53935"};
+const ID_RE = /^[A-Za-z]+\d+[a-z]?$/;
+const $ = id => document.getElementById(id);
+let snap = null, sel = null, selRun = null, mermaid = null, graphKey = "", seq = 0;
+
+try {
+  mermaid = (await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs")).default;
+  mermaid.initialize({startOnLoad: false, securityLevel: "strict"});
+} catch (e) { $("graph").textContent = "(graph unavailable: mermaid failed to load)"; }
+
+// helper: element with textContent only
+function el(tag, text, cls, parent) {
+  const e = document.createElement(tag);
+  if (text != null) e.textContent = text;
+  if (cls) e.className = cls;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const badge = (s, p) => el("span", s, "b " + s, p);
+const fmtTs = t => t ? new Date(t * (t < 1e12 ? 1000 : 1)).toLocaleTimeString() : "";
+
+function render() {
+  if (!snap) return;
+  const {session, plan, tasks, runs} = snap;
+  $("sid").textContent = "session " + session.id;
+  $("state").textContent = session.main_state;
+  const ids = Object.keys(tasks), done = ids.filter(i => tasks[i].status === "done").length;
+  $("prog").max = Math.max(ids.length, 1); $("prog").value = done;
+  $("count").textContent = done + "/" + ids.length + " done";
+  $("err").textContent = plan && plan.errors && plan.errors.length ? "plan errors: " + plan.errors.join("; ") : (plan ? "" : "no plan loaded");
+
+  const rows = $("rows"); rows.replaceChildren();
+  for (const t of plan ? plan.tasks : []) {
+    const x = tasks[t.id], tr = el("tr", null, t.id === sel ? "sel" : "", rows);
+    tr.dataset.id = t.id;
+    el("td", t.id, "", tr); el("td", t.title, "", tr);
+    const st = el("td", null, "", tr); badge(x.status, st);
+    if (x.ready) el("span", " ready", "", st);
+    if (x.accepted) el("span", " accepted", "", st);
+    if (x.unverified) el("span", " unverified", "", st);
+    el("td", x.block_reason || "", "", tr);
+  }
+
+  const un = $("unplanned"); un.replaceChildren();
+  for (const [k, r] of Object.entries(runs).filter(([, r]) => !r.task)) {
+    const li = el("li", null, "", un); li.dataset.run = k; li.dataset.id = "";
+    badge(r.status, li); el("span", " " + (r.description || k), "", li);
+  }
+  renderGraph(); renderDetail();
+}
+
+function renderGraph() {
+  const {plan, tasks} = snap;
+  if (!mermaid || !plan) return;
+  const good = plan.tasks.filter(t => ID_RE.test(t.id));
+  const clean = s => String(s).replace(/[^\w .-]/g, "").slice(0, 40);
+  let g = "flowchart LR\n";
+  for (const t of good) g += `  ${t.id}["${t.id} ${clean(t.title)}"]\n`;
+  for (const t of good) for (const d of t.deps) if (ID_RE.test(d)) g += `  ${d} --> ${t.id}\n`;
+  for (const [s, c] of Object.entries(COLORS)) g += `  classDef ${s} fill:${c},stroke:#333,color:${s === "blocked_self" ? "#000" : "#fff"}\n`;
+  g += "  classDef ready stroke-dasharray:5 3,stroke-width:3px\n";
+  for (const t of good) { const x = tasks[t.id]; g += `  class ${t.id} ${x.status}${x.ready ? ",ready" : ""}\n`; }
+  if (g === graphKey) return;
+  graphKey = g;
+  mermaid.render("g" + ++seq, g).then(({svg}) => { $("graph").innerHTML = svg; })  // only innerHTML: mermaid SVG
+    .catch(() => { $("graph").textContent = "(graph render failed)"; });
+}
+
+function field(p, k, v) { if (v != null && v !== "") { const d = el("div", null, "", p); el("b", k + ": ", "", d); el("span", v, "", d); } }
+function pre(p, k, v) { if (v) { el("b", k, "", p); el("pre", v, "", p); } }
+
+function renderDetail() {
+  const d = $("detail"); d.replaceChildren();
+  const {tasks, runs, plan} = snap;
+  const t = sel && tasks[sel];
+  const keys = t ? t.runs : (selRun ? [selRun] : []);
+  if (t) {
+    const pt = plan.tasks.find(p => p.id === sel);
+    el("h3", sel + " " + pt.title, "", d);
+    field(d, "model/effort", pt.model + " / " + pt.effort); field(d, "deps", pt.deps.join(", "));
+    if (t.accepted) el("div", "accepted", "b done", d);
+    if (t.unverified) el("div", "unverified (no STATUS line)", "b blocked_self", d);
+    field(d, "block", t.block_reason); pre(d, "Plan body", pt.body);
+  }
+  if (!keys.length) { if (!t) d.textContent = "Select a task."; else el("p", "No runs yet.", "", d); return; }
+  const cur = keys.includes(selRun) ? selRun : keys[keys.length - 1], r = runs[cur];
+  el("h3", "Run " + cur, "", d); badge(r.status, d);
+  field(d, "description", r.description); field(d, "model", r.model); field(d, "type", r.subagent_type);
+  field(d, "block reason", r.block_reason);
+  if (r.pending_permission) field(d, "pending permission", r.pending_permission.tool + ": " + r.pending_permission.summary);
+  pre(d, "Prompt", r.prompt);
+  if (r.activity && r.activity.length) pre(d, "Activity", r.activity.map(a => fmtTs(a.ts) + " " + a.tool + " " + (a.summary || "")).join("\n"));
+  pre(d, "Result", r.result);
+  field(d, "tokens", r.tokens); field(d, "duration", r.duration_ms != null ? (r.duration_ms / 1000).toFixed(1) + " s" : null);
+  field(d, "tool uses", r.tool_uses); field(d, "transcript", r.transcript);
+  if (keys.length > 1) {
+    el("h3", "Runs", "", d);
+    const ul = el("ul", null, "", d);
+    for (const k of keys) { const li = el("li", null, "", ul); li.dataset.run = k; li.dataset.id = sel; badge(runs[k].status, li); el("span", " " + k + (k === cur ? " (shown)" : ""), "", li); }
+  }
+}
+
+document.addEventListener("click", e => {
+  const run = e.target.closest("li[data-run]"), row = e.target.closest("tr[data-id]"), node = e.target.closest(".node");
+  if (run) { sel = run.dataset.id || null; selRun = run.dataset.run; }
+  else if (row) { sel = row.dataset.id; selRun = null; }
+  else if (node) {
+    const m = /^flowchart-(.+)-\d+$/.exec(node.id);
+    if (!m || !snap.tasks[m[1]]) return;
+    sel = m[1]; selRun = null;
+  } else return;
+  render();
+});
+
+const es = new EventSource("/events");
+es.onmessage = m => { snap = JSON.parse(m.data); render(); };
+es.onerror = () => { $("state").textContent = "disconnected"; };
+</script></body></html>
