@@ -1,0 +1,172 @@
+{
+ "hooks": {
+  "PreToolUse": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "PostToolUse": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "PostToolUseFailure": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "SessionStart": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "SessionEnd": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "UserPromptSubmit": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "Stop": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "StopFailure": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "SubagentStart": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "SubagentStop": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "PermissionRequest": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "Notification": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "TaskCreated": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ],
+  "TaskCompleted": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "http",
+      "url": "http://127.0.0.1:4999/event",
+      "timeout": 2
+     }
+    ]
+   }
+  ]
+ }
+}
